@@ -250,3 +250,90 @@ def test_functions_page_pages_and_searches(tmp_path):
         assert r["second"] == [f"m.f{i}" for i in range(20, 25)]
         assert r["search"] == ["m.f24"] and r["pagerHidden"]
         assert r["run"] == "/flow?id=tests%2Ftest_m.py%3A%3Atest_24#fn=shop%2Fm.py%3A%3Af24"
+
+
+class FilterShop:
+    """Four tests on three functions: some recorded (passed or failed), some not."""
+
+    name = "python"
+    TESTS = {"a1": ("alpha", None), "a2": ("alpha", "passed"), "b1": ("beta", None), "g1": ("gamma", "failed")}
+
+    def __init__(self, root):
+        self.root = root
+
+    def discover(self):
+        return [Flow(f"tests/test_m.py::test_{t}", "python", "tests/test_m.py", "", f"test_{t}") for t in self.TESTS]
+
+    def entry_points(self, flows):
+        return {f.id: EntryPoint("shop/m.py", self.TESTS[f.name[5:]][0], "", 1, (("x", f.name[5:]),)) for f in flows}
+
+    def recorder(self):
+        tests = self.TESTS
+
+        class R:
+            language, name = "python", "fake"
+
+            def record(self, request):
+                fn, outcome = tests[request.test_id.rsplit("_", 1)[1]]
+                return {"functions": {"m.py:1": {"file": "shop/m.py", "line": 1, "name": fn, "qualname": fn}},
+                        "frames": {"1": {"fn": "m.py:1", "parent": None, "actor": "m"}},
+                        "steps": [{"kind": "call", "frame": 1, "args": {"x": "'x'"}},
+                                  {"kind": "return", "frame": 1, "value": "0"}],
+                        "test": {"test": request.test_id, "outcome": outcome}}
+        return R()
+
+    def interpreter(self):
+        return None
+
+    def source(self):
+        return PythonSource()
+
+
+def test_functions_page_filters_by_recorded_and_result_and_lists_recorded_first(tmp_path):
+    root = tmp_path / "proj"  # browse() writes its script into tmp_path, which would change the source hash
+    (root / "shop").mkdir(parents=True)
+    (root / "shop" / "m.py").write_text("def alpha(x):\n    return 0\n")
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@localhost", "-c", "commit.gpgsign=false", "-C", str(root)]
+    for args in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-qm", "start"]):
+        subprocess.run([*git, *args], check=True, capture_output=True)
+    ws = Workspace(root, {"python": FilterShop(root)})
+    for t, (_, outcome) in FilterShop.TESTS.items():
+        if outcome:
+            ws.trace(f"tests/test_m.py::test_{t}")
+    app = App(ws, {"name": "m", "kind": "pytest", "problems": []})
+    srv = serve(app, port=0)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        got = browse(tmp_path, f"http://127.0.0.1:{srv.server_address[1]}/", """
+          await page.evaluate(() => localStorage.clear());
+          await page.reload();
+          await page.waitForSelector('.fn');
+          const list = () => page.$$eval('.fn', (fs) => fs.map((f) => f.querySelector('.fn-name').textContent + ': '
+            + [...f.querySelectorAll('.src')].map((s) => s.textContent.split('test_')[1]).join(' ')));
+          const pick = async (group, v) => { await page.click(`#f-${group} button[data-v="${v}"]`); return list(); };
+          const r = { all: await list(), foot: await page.textContent('#foot'),
+                      footFirst: await page.$eval('#foot', (e) => e.nextElementSibling.id === 'list') };
+          r.recorded = await pick('recorded', 'recorded');
+          r.recordedFailed = await pick('result', 'failed');
+          r.not = await pick('recorded', 'not');
+          r.empty = await page.textContent('#list');
+          r.passed = await pick('recorded', 'all') && await pick('result', 'passed');
+          await page.reload();
+          await page.waitForSelector('.fn');
+          r.remembered = await list();
+          r.pressed = await page.$$eval('[aria-pressed="true"]', (b) => b.map((x) => x.dataset.v));
+          return r;
+        """)
+    finally:
+        srv.shutdown()
+        srv.server_close()
+    for vp in ("desk", "phone"):
+        r = got[vp]
+        assert r["errors"] == []
+        assert r["all"] == ["m.alpha: a2 a1", "m.gamma: g1", "m.beta: b1"]  # recorded first
+        assert "4 tests · 2 recorded" in r["foot"] and r["footFirst"]  # the count sits above the list
+        assert r["recorded"] == ["m.alpha: a2", "m.gamma: g1"]
+        assert r["recordedFailed"] == ["m.gamma: g1"]
+        assert r["not"] == [] and r["empty"] == "No test matches the filters."  # not recorded has no result
+        assert r["passed"] == ["m.alpha: a2"]
+        assert r["remembered"] == ["m.alpha: a2"] and r["pressed"] == ["all", "passed"]

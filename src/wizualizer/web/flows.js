@@ -15,6 +15,13 @@
   const openDetails = new Set(); // flow ids whose failure details are open
   const logs = new Map(); // flow id -> its failed build's output, once fetched
   try { only = localStorage.getItem(ONLY_KEY) === '1'; } catch (e) { /* not remembered */ }
+  // Filters on the runs: recorded or not, and how a recorded run ended. A run not recorded has no
+  // result yet, so it shows under the result filter's "All" only.
+  const FILTERS = { recorded: ['all', 'recorded', 'not'], result: ['all', 'passed', 'failed'] };
+  const filter = { recorded: 'all', result: 'all' };
+  for (const k of Object.keys(FILTERS)) {
+    try { const v = localStorage.getItem(`wiz-filter-${k}`); if (FILTERS[k].includes(v)) filter[k] = v; } catch (e) { /* not remembered */ }
+  }
 
   function el(tag, attrs, ...kids) {
     const n = document.createElement(tag);
@@ -91,7 +98,21 @@
       if (!S.scan.ready) return [];
       fns = fns.filter((f) => changedOf(f)).map((f) => ({ ...f, runs: f.runs.filter((r) => r.changed) }));
     }
-    return fns;
+    return recordedFirst(fns.map((f) => ({ ...f, runs: f.runs.filter(kept) })).filter((f) => f.runs.length));
+  }
+
+  function kept(r) {
+    if (filter.recorded === 'recorded' && !r.cached) return false;
+    if (filter.recorded === 'not' && r.cached) return false;
+    return filter.result === 'all' || (!!r.cached && r.cached.outcome === filter.result);
+  }
+
+  // Recorded runs first in each function, and functions with a recorded run first (the tests not
+  // placed yet stay last). Otherwise the order stays as found.
+  function recordedFirst(fns) {
+    const rank = (f) => (f.known ? 0 : 2) + (f.runs.some((r) => r.cached) ? 0 : 1);
+    return fns.map((f, i) => ({ f: { ...f, runs: [...f.runs].sort((a, b) => !!b.cached - !!a.cached) }, i }))
+      .sort((a, b) => rank(a.f) - rank(b.f) || a.i - b.i).map((x) => x.f);
   }
 
   // ---- render ---------------------------------------------------------------------------------
@@ -115,6 +136,9 @@
       : d.reason;
 
     renderNotice(box.checked);
+    for (const k of Object.keys(FILTERS)) {
+      for (const b of $(`f-${k}`).querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.v === filter[k]));
+    }
 
     const fns = visible();
     const pages = Math.max(1, Math.ceil(fns.length / PAGE_SIZE));
@@ -124,6 +148,7 @@
     if (!out.length) {
       let why = 'No tests found.';
       if ($('search').value.trim()) why = 'No function matches the search.';
+      else if (filter.recorded !== 'all' || filter.result !== 'all') why = 'No test matches the filters.';
       else if (box.checked && S.scan.ready) why = 'No test runs any of the changed lines.';
       else if (box.checked) why = '';
       if (why) out.push(el('div', { class: 'empty' }, why));
@@ -259,6 +284,16 @@
     try { localStorage.setItem(ONLY_KEY, only ? '1' : '0'); } catch (err) { /* not remembered */ }
     refresh();
   });
+  for (const k of Object.keys(FILTERS)) {
+    $(`f-${k}`).addEventListener('click', (e) => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      filter[k] = b.dataset.v;
+      page = 0;
+      try { localStorage.setItem(`wiz-filter-${k}`, filter[k]); } catch (err) { /* not remembered */ }
+      if (S) render();
+    });
+  }
   document.addEventListener('keydown', (e) => {
     if (e.key === '/' && document.activeElement !== $('search')) { e.preventDefault(); $('search').focus(); }
   });
