@@ -6,6 +6,9 @@
   not, and by passed or failed (a run not recorded yet has no result, so it
   shows only under All). Recorded runs are listed first, and the test count
   now sits at the top of the list.
+- **Coming back keeps the list as you left it.** Back from a test, or its
+  "← functions" link, brings back the search, the page of the list and where
+  you had scrolled, as well as the filters.
 - **Gradle projects whose name is not their folder.** wiz asks Gradle which
   project holds the test, so `project(':coreLib').projectDir =
   file('modules/core')` runs `:coreLib:test` instead of the missing

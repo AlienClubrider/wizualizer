@@ -234,6 +234,10 @@ def test_functions_page_pages_and_searches(tmp_path):
           const r = { first: await names(), pager: await page.textContent('#pager') };
           await page.click('#pager button:last-child');
           r.second = await names();
+          r.left = await page.evaluate(() => { window.scrollTo(0, 200); return window.scrollY; });
+          await page.goto(page.url());  // as the viewer's "← functions" link does
+          await page.waitForSelector('.fn');
+          r.cameBack = { names: await names(), scroll: await page.evaluate(() => window.scrollY) };
           await page.fill('#search', 'f24');
           r.search = await names();
           r.pagerHidden = await page.$eval('#pager', (e) => e.hidden);
@@ -248,6 +252,7 @@ def test_functions_page_pages_and_searches(tmp_path):
         assert r["errors"] == []
         assert len(r["first"]) == 20 and r["first"][0] == "m.f00" and "Page 1 of 2 · 25 functions" in r["pager"]
         assert r["second"] == [f"m.f{i}" for i in range(20, 25)]
+        assert r["left"] > 0 and r["cameBack"] == {"names": r["second"], "scroll": r["left"]}  # same page and place
         assert r["search"] == ["m.f24"] and r["pagerHidden"]
         assert r["run"] == "/flow?id=tests%2Ftest_m.py%3A%3Atest_24#fn=shop%2Fm.py%3A%3Af24"
 
@@ -337,3 +342,55 @@ def test_functions_page_filters_by_recorded_and_result_and_lists_recorded_first(
         assert r["not"] == [] and r["empty"] == "No test matches the filters."  # not recorded has no result
         assert r["passed"] == ["m.alpha: a2"]
         assert r["remembered"] == ["m.alpha: a2"] and r["pressed"] == ["all", "passed"]
+
+
+def test_functions_page_keeps_its_filters_after_opening_a_test(tmp_path):
+    root = tmp_path / "proj"
+    (root / "shop").mkdir(parents=True)
+    (root / "shop" / "m.py").write_text("def alpha(x):\n    return 0\n")
+    git = ["git", "-c", "user.name=t", "-c", "user.email=t@localhost", "-c", "commit.gpgsign=false", "-C", str(root)]
+    for args in (["init", "-q", "-b", "main"], ["add", "-A"], ["commit", "-qm", "start"]):
+        subprocess.run([*git, *args], check=True, capture_output=True)
+    ws = Workspace(root, {"python": FilterShop(root)})
+    for t, (_, outcome) in FilterShop.TESTS.items():
+        if outcome:
+            ws.trace(f"tests/test_m.py::test_{t}")
+    app = App(ws, {"name": "m", "kind": "pytest", "problems": []})
+    srv = serve(app, port=0)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        got = browse(tmp_path, f"http://127.0.0.1:{srv.server_address[1]}/", """
+          await page.evaluate(() => localStorage.clear());
+          await page.reload();
+          await page.waitForSelector('.fn');
+          await page.click('#f-recorded button[data-v="recorded"]');
+          await page.click('#f-result button[data-v="passed"]');
+          await page.fill('#search', 'alpha');
+          await page.waitForFunction(() => document.querySelectorAll('.fn').length === 1);
+          const state = async () => {
+            await page.waitForSelector('.fn');
+            return { search: await page.inputValue('#search'),
+                     pressed: await page.$$eval('[aria-pressed="true"]', (b) => b.map((x) => x.dataset.v)),
+                     list: await page.$$eval('.src', (s) => s.map((x) => x.textContent.split('test_')[1])) };
+          };
+          const r = { before: await state() };
+          await page.click('.run');
+          await page.waitForURL(/\\/flow/);
+          await page.goBack();
+          r.browserBack = await state();
+          await page.click('.run');
+          await page.waitForURL(/\\/flow/);
+          await page.click('a.back');
+          await page.waitForURL((u) => u.pathname === '/');
+          r.backLink = await state();
+          return r;
+        """)
+    finally:
+        srv.shutdown()
+        srv.server_close()
+    for vp in ("desk", "phone"):
+        r = got[vp]
+        assert r["errors"] == []
+        assert r["before"] == {"search": "alpha", "pressed": ["recorded", "passed"], "list": ["a2"]}
+        assert r["browserBack"] == r["before"]
+        assert r["backLink"] == r["before"]

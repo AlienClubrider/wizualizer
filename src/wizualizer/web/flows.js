@@ -22,6 +22,19 @@
   for (const k of Object.keys(FILTERS)) {
     try { const v = localStorage.getItem(`wiz-filter-${k}`); if (FILTERS[k].includes(v)) filter[k] = v; } catch (e) { /* not remembered */ }
   }
+  // This tab's search, page and scroll, so coming back from a test (Back or "← functions") finds the
+  // list as it was left. The filters above are remembered for good; these only for the tab.
+  const LIST_KEY = 'wiz-list';
+  let restore = null;
+  try { restore = JSON.parse(sessionStorage.getItem(LIST_KEY)); } catch (e) { /* not remembered */ }
+  if (restore) {
+    $('search').value = String(restore.search || '');
+    page = Math.max(0, restore.page | 0);
+  }
+  if ('scrollRestoration' in history) history.scrollRestoration = 'manual'; // the list draws late: we scroll
+  function rememberList() {
+    try { sessionStorage.setItem(LIST_KEY, JSON.stringify({ search: $('search').value, page, scroll: restore ? restore.scroll : window.scrollY })); } catch (e) { /* not remembered */ }
+  }
 
   function el(tag, attrs, ...kids) {
     const n = document.createElement(tag);
@@ -155,6 +168,7 @@
     }
     $('list').replaceChildren(...out);
     renderPager(fns.length, pages);
+    if (restore) { const y = restore.scroll || 0; restore = null; requestAnimationFrame(() => window.scrollTo(0, y)); }
 
     const runs = allRuns();
     const recorded = runs.filter((x) => x.run.cached).length;
@@ -298,5 +312,6 @@
     if (e.key === '/' && document.activeElement !== $('search')) { e.preventDefault(); $('search').focus(); }
   });
   window.addEventListener('pageshow', (e) => { if (e.persisted) refresh(); });
+  window.addEventListener('pagehide', rememberList);
   refresh();
 })();
