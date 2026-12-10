@@ -86,3 +86,13 @@ def test_docker_reachable(tmp_path):
     assert not containers.docker_reachable({}, tmp_path) or __import__("os").path.exists("/var/run/docker.sock")
     (tmp_path / ".docker/run/docker.sock").write_text("")
     assert containers.docker_reachable({}, tmp_path)
+
+
+def test_gradle_task_path_not_found_points_at_the_project_override():
+    out = ("$ ./gradlew --console=plain :modules:core:test --tests example.SampleTest.exampleCase\n"
+           "FAILURE: Build failed with an exception.\n\n* What went wrong:\n"
+           "Cannot locate tasks that match ':modules:core:test' as project 'modules' not found in root project "
+           "'mapped'.\n")
+    d = explain("gradle", out, 1, T)
+    assert d.reason == "Gradle has no task :modules:core:test"
+    assert "WIZ_GRADLE_PROJECT=" in d.hint

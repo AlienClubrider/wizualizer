@@ -173,3 +173,42 @@ def test_guess_language():
     assert guess_language("tests/test_x.py") == "python"
     assert guess_language("com.acme.FooTest#bar") == "java"
     assert guess_language("FooTest#bar") == "java"
+
+
+def test_gradle_project_path_comes_from_gradle_not_the_folder(tmp_path, monkeypatch):
+    # settings.gradle: include(':coreLib'); project(':coreLib').projectDir = file('modules/core')
+    from wizualizer.java import gradle_projects
+
+    write(tmp_path, {"settings.gradle": "", "gradlew": "", "modules/core/build.gradle": "",
+                     "modules/core/src/test/java/a/T.java": ""})
+    file = tmp_path / "modules/core/src/test/java/a/T.java"
+    guessed = detect_build(file, tmp_path)
+    assert guessed.gradle_project == ":modules:core"  # the folder guess, until Gradle says otherwise
+    listed = f"WIZPROJECT :\t{tmp_path}\nWIZPROJECT :coreLib\t{tmp_path / 'modules/core'}\nWelcome to Gradle\n"
+    assert gradle_projects.parse_projects(listed) == {tmp_path: ":", tmp_path / "modules/core": ":coreLib"}
+    calls = []
+    monkeypatch.setattr(gradle_projects, "_known", {})
+    monkeypatch.setattr(gradle_projects, "list_projects",
+                        lambda b, jdk, extra: calls.append(b) or gradle_projects.parse_projects(listed))
+    monkeypatch.delenv("WIZ_GRADLE_PROJECT", raising=False)
+    b = gradle_projects.with_project(guessed, tmp_path, [])
+    assert gradle_projects.with_project(guessed, tmp_path, []) == b and len(calls) == 1  # asked once per run
+    test = JavaTest("a.T", "m", file)
+    assert b.command(test, "-agentlib:x")[-3:] == [":coreLib:test", "--tests", "a.T.m"]
+    assert b.report(test) == tmp_path / "modules/core/build/test-results/test/TEST-a.T.xml"
+
+
+def test_gradle_project_falls_back_to_the_folder_or_the_override(tmp_path, monkeypatch):
+    from wizualizer.java import gradle_projects
+
+    write(tmp_path, {"settings.gradle": "", "gradlew": "", "core/build.gradle": "", "core/src/test/java/T.java": ""})
+    b = detect_build(tmp_path / "core/src/test/java/T.java", tmp_path)
+    monkeypatch.setattr(gradle_projects, "_known", {})
+    monkeypatch.setattr(gradle_projects, "list_projects", lambda *a: {})  # Gradle could not say
+    monkeypatch.delenv("WIZ_GRADLE_PROJECT", raising=False)
+    assert gradle_projects.with_project(b, tmp_path, []).gradle_project == ":core"
+    monkeypatch.setenv("WIZ_GRADLE_PROJECT", "coreLib")
+    assert gradle_projects.with_project(b, tmp_path, []).gradle_project == ":coreLib"
+    write(tmp_path, {"m/pom.xml": "<project/>", "m/mvnw": "", "m/src/test/java/T.java": ""})
+    mb = detect_build(tmp_path / "m/src/test/java/T.java", tmp_path / "m")
+    assert gradle_projects.with_project(mb, tmp_path, []) is mb

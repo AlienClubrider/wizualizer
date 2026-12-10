@@ -46,6 +46,12 @@ def _gradle(output: str, exit_code: int | None, test: str, task: str) -> Diagnos
         return Diagnosis("Gradle's configuration cache rejected the build",
                          "Record again with the configuration cache off for this run: "
                          "set WIZ_GRADLE_ARGS=--no-configuration-cache.")
+    m = re.search(r"Cannot locate tasks? that match '([^']+)'", output)
+    if m:
+        return Diagnosis(f"Gradle has no task {m.group(1)}",
+                         "wiz could not tell which Gradle project holds the test. Find it with "
+                         "`gradle projects` and tell wiz with WIZ_GRADLE_PROJECT=:<project path>, "
+                         "e.g. WIZ_GRADLE_PROJECT=:core.")
     if "No tests found for given includes" in output:
         return Diagnosis(f"Gradle found no test {test} in the {task} task",
                          f"Check the class and method name. If the test belongs to another Test task "
