@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Filter the test list.** The functions page filters runs by recorded or
+  not, and by passed or failed (a run not recorded yet has no result, so it
+  shows only under All). Recorded runs are listed first, and the test count
+  now sits at the top of the list.
 - **Gradle projects whose name is not their folder.** wiz asks Gradle which
   project holds the test, so `project(':coreLib').projectDir =
   file('modules/core')` runs `:coreLib:test` instead of the missing
