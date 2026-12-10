@@ -296,6 +296,7 @@
     only = e.target.checked;
     page = 0;
     try { localStorage.setItem(ONLY_KEY, only ? '1' : '0'); } catch (err) { /* not remembered */ }
+    if (S && (!only || S.scan.ready)) render(); // the list we have already says what changed: show it now
     refresh();
   });
   for (const k of Object.keys(FILTERS)) {

@@ -7,11 +7,13 @@ base, and the key changes. Each test keeps only its latest entry.
 
 from __future__ import annotations
 
+import gc
 import hashlib
 import json
 import os
 import re
 import subprocess
+from contextlib import contextmanager
 from pathlib import Path
 
 from .functions import recording_summary
@@ -27,6 +29,7 @@ class Store:
         self.root = root
         self.dir = root / dirname
         self._hashes: dict[str, tuple[int, int, str]] = {}  # rel -> (size, mtime_ns, digest)
+        self._index: tuple[tuple[int, int], dict] | None = None  # ((size, mtime_ns) of index.json, its data)
 
     def ensure(self) -> None:
         """Create .wiz/ with a .gitignore of its own, so it never shows up as a change."""
@@ -92,7 +95,7 @@ class Store:
     def save_trace(self, test_id: str, key: str, trace: dict) -> Path:
         path = self.trace_path(test_id, key)
         _write(path, trace)
-        index = self.index()
+        index = dict(self.index())  # a copy: readers may hold the one kept in memory
         old = index.get(test_id)
         if old and old["key"] != key:
             self.trace_path(test_id, old["key"]).unlink(missing_ok=True)
@@ -105,13 +108,30 @@ class Store:
             "coverage": cov["summary"] if cov else None,
             "functions": recording_summary(trace),
         }
-        _write(self.dir / "flows" / "index.json", index)
+        _write(self._index_path(), index)
+        st = self._index_path().stat()
+        self._index = ((st.st_size, st.st_mtime_ns), index)
         return path
 
     def index(self) -> dict[str, dict]:
         """test id -> {key, outcome, steps, truncated, coverage, functions} of its latest recording
-        (functions: see functions.recording_summary)."""
-        return _load(self.dir / "flows" / "index.json") or {}
+        (functions: see functions.recording_summary). Read once and kept until index.json changes,
+        so the same dict comes back until then: treat it as read-only."""
+        path = self._index_path()
+        try:
+            st = path.stat()
+            stamp = (st.st_size, st.st_mtime_ns)
+        except OSError:
+            return {}
+        if self._index and self._index[0] == stamp:
+            return self._index[1]
+        with gc_paused():
+            data = _load(path) or {}
+        self._index = (stamp, data)
+        return data
+
+    def _index_path(self) -> Path:
+        return self.dir / "flows" / "index.json"
 
     # ---- build logs of failed recordings -------------------------------------------------------
 
@@ -130,6 +150,19 @@ class Store:
         for old in self.dir.glob("changes-*.json"):
             old.unlink(missing_ok=True)
         _write(self.dir / f"changes-{key}.json", scan)
+
+
+@contextmanager
+def gc_paused():
+    """No garbage collection while building a big tree of objects that all stay alive (a big
+    index.json): Python would otherwise rescan the growing tree over and over, doubling the time."""
+    was = gc.isenabled()
+    gc.disable()
+    try:
+        yield
+    finally:
+        if was:
+            gc.enable()
 
 
 def _write(path: Path, data: dict) -> None:

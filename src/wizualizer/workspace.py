@@ -16,7 +16,7 @@ from .discovery import Flow
 from .functions import Function, catalog
 from .languages import Language
 from .ports import DEFAULT_TIMEOUT_S, RecordingFailed, RecordRequest
-from .store import Store
+from .store import Store, gc_paused
 from .trace import make_trace
 
 
@@ -54,6 +54,7 @@ class Workspace:
         self.store.ensure()
         self._flows: tuple[str, list[Flow]] | None = None  # (source hash, flows)
         self._entries: tuple[str, dict] | None = None  # (source hash, flow id -> static entry point)
+        self._catalog: tuple[str, dict, list[Function]] | None = None  # (source hash, index, functions)
         self._lock = threading.Lock()
 
     # ---- flows ------------------------------------------------------------------------------
@@ -81,9 +82,16 @@ class Workspace:
                     static.update(lang.entry_points([f for f in flows if f.language == name]))
                 self._entries = (source_hash, static)
             static = self._entries[1]
-        index = self.store.index()
+        index = self.store.index()  # the same dict until a recording changes it
+        with self._lock:
+            if self._catalog and self._catalog[0] == source_hash and self._catalog[1] is index:
+                return self._catalog[2]
         recorded = {fid: e["functions"] for fid, e in index.items() if e.get("functions")}
-        return catalog(flows, static, recorded)
+        with gc_paused():
+            functions = catalog(flows, static, recorded)
+        with self._lock:
+            self._catalog = (source_hash, index, functions)
+        return functions
 
     def flow(self, flow_id: str) -> Flow:
         for f in self.flows():
@@ -113,9 +121,9 @@ class Workspace:
     def trace_key(self, flow: Flow, source_hash: str, diff: DiffState) -> str:
         return Store.key(flow.id, source_hash, diff.base or "", diff.merge_base or "", str(self.max_steps))
 
-    def cached(self, flow: Flow, source_hash: str, diff: DiffState) -> dict | None:
-        """Summary of the cached recording of this flow, if it is current."""
-        entry = self.store.index().get(flow.id)
+    def cached(self, flow: Flow, source_hash: str, diff: DiffState, index: dict | None = None) -> dict | None:
+        """Summary of the cached recording of this flow, if it is current (index: store.index(), if at hand)."""
+        entry = (self.store.index() if index is None else index).get(flow.id)
         return entry if entry and entry["key"] == self.trace_key(flow, source_hash, diff) else None
 
     def trace(self, flow_id: str, record: bool = True, progress=None) -> dict | None:

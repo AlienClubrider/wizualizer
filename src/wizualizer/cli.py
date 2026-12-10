@@ -185,6 +185,7 @@ def cmd_serve(args) -> int:
     except OSError as exc:
         print(f"wiz: cannot listen on 127.0.0.1:{args.port}: {exc}", file=sys.stderr)
         return 2
+    app.warm()
     url = f"http://127.0.0.1:{server.server_address[1]}/"
     print(f"wiz: {project.describe()} in {ws.root}")
     print(f"wiz: open {url}  (Ctrl+C to stop)", flush=True)

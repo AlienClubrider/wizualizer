@@ -87,8 +87,22 @@ class App:
         self.ws = workspace
         self.info = project_info
         self.jobs = Jobs(workspace)
+        self._state_lock = threading.Lock()  # one state at a time: a second waits and then finds the caches warm
+
+    def warm(self) -> None:
+        """Find the tests and read the recordings now, in the background, so the page opens quickly."""
+        def run():
+            try:
+                self.state()
+            except Exception:  # the page shows what broke when it asks
+                pass
+        threading.Thread(target=run, daemon=True, name="wiz-warm").start()
 
     def state(self) -> dict:
+        with self._state_lock:
+            return self._state()
+
+    def _state(self) -> dict:
         source_hash = self.ws.store.source_hash()
         diff = self.ws.diff()
         jobs = self.jobs.snapshot()
@@ -99,13 +113,17 @@ class App:
         except RecordingFailed as exc:
             functions, flows, error = [], {}, str(exc)
         scan = self.ws.cached_scan(source_hash, diff)
+        index = self.ws.store.index()
         out = []
         for fn in functions:
             runs = []
             for r in fn.runs:
                 flow = flows[r.flow_id]
+                cached = self.ws.cached(flow, source_hash, diff, index)
+                if cached:  # without the functions it called: the page needs only how it ended
+                    cached = {k: cached.get(k) for k in ("outcome", "steps", "truncated", "coverage")}
                 run = {"id": r.flow_id, "label": r.label, "test": r.test, "group": flow.group, "file": flow.file,
-                       "recorded": r.recorded, "cached": self.ws.cached(flow, source_hash, diff)}
+                       "recorded": r.recorded, "cached": cached}
                 job = jobs.get(f"record:{r.flow_id}")
                 if job:
                     run["job"] = job

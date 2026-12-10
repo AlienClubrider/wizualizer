@@ -9,6 +9,10 @@
 - **Coming back keeps the list as you left it.** Back from a test, or its
   "← functions" link, brings back the search, the page of the list and where
   you had scrolled, as well as the filters.
+- **A big project's list opens in a blink.** The functions page read every
+  recording once per test, so 10,000 tests took over an hour to list; it now
+  reads them once and keeps them until one changes (about 0.1 s), and sends
+  the page only how each run ended.
 - **Gradle projects whose name is not their folder.** wiz asks Gradle which
   project holds the test, so `project(':coreLib').projectDir =
   file('modules/core')` runs `:coreLib:test` instead of the missing
