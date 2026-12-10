@@ -46,6 +46,15 @@ def gradle_root(tmp_path_factory):
     return copy("harbor-gradle", tmp_path_factory.mktemp("g"))
 
 
+def test_gradle_project_whose_name_is_not_its_folder(tmp_path, monkeypatch):
+    """mapped-gradle: :coreLib lives in modules/core (a projectDir mapping in settings.gradle)."""
+    monkeypatch.delenv("WIZ_GRADLE_PROJECT", raising=False)
+    rec = record(copy("mapped-gradle", tmp_path), "example.SampleTest#exampleCase")
+    assert rec["test"]["outcome"] == "passed"
+    assert functions_called(rec) == ["SampleTest.exampleCase", "Sample.total"]
+    assert "> Task :coreLib:test" in rec["build_output"]
+
+
 def test_gradle_spring_mockmvc_test_records_through_controller_and_service(gradle_root):
     notes: list[str] = []
     rec = record(gradle_root, CONTROLLER_TEST, notes)

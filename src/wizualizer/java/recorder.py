@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..ports import RecordingFailed, RecordRequest
-from . import containers, diagnose, teardown
+from . import containers, diagnose, gradle_projects, teardown
 from .helper import JdkMissing, find_jdk, helper_command
 from .project import (Build, JavaTest, ProjectError, SourceIndex, detect_build, gradle_init_script, gradle_task,
                       resolve_test)
@@ -49,6 +49,7 @@ class JavaRecorder:
             d = diagnose.docker_needed()
             raise RecordingFailed(f"{d.reason}.\n{d.hint}", d.reason, d.hint)
         task = test_task(test)
+        build = gradle_projects.with_project(build, jdk, extra_args(build.tool), request.progress)
 
         with tempfile.TemporaryDirectory(prefix="wiz-") as tmp:
             out = Path(tmp) / "recording.json"

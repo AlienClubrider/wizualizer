@@ -9,7 +9,8 @@ from pathlib import Path
 from ..ports import RecordingFailed
 from .helper import JdkMissing, find_jdk, helper_command
 from .project import JavaTest, ProjectError, SourceIndex, detect_build
-from .recorder import attach_and_build, failure, test_task
+from .gradle_projects import with_project
+from .recorder import attach_and_build, extra_args, failure, test_task
 
 
 def probe(root: Path, tests: list[tuple[str, Path]], watch: dict[str, list[int]],
@@ -23,7 +24,7 @@ def probe(root: Path, tests: list[tuple[str, Path]], watch: dict[str, list[int]]
         index = SourceIndex.scan(root)
         builds: dict[tuple[Path, Path, str], tuple] = {}
         for test_id, file in tests:
-            build = detect_build(file, root)
+            build = with_project(detect_build(file, root), jdk, extra_args("gradle"), progress)
             task = test_task(JavaTest(test_id.split("#", 1)[0], "", file))
             entry = builds.setdefault((build.root, build.module, task), (build, task, set(), set()))
             entry[2].add(test_id.split("#", 1)[0].split("$", 1)[0])

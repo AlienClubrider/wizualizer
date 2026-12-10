@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Gradle projects whose name is not their folder.** wiz asks Gradle which
+  project holds the test, so `project(':coreLib').projectDir =
+  file('modules/core')` runs `:coreLib:test` instead of the missing
+  `:modules:core:test` ([#1](https://github.com/AlienClubrider/wizualizer/issues/1)).
+  `WIZ_GRADLE_PROJECT=:coreLib` sets it by hand.
+
 ## 0.4.0 (2026-11-20)
 
 Spring Boot "service slice" tests (the real Spring context, external systems

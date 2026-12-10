@@ -108,10 +108,18 @@ class Build:
     root: Path  # where the build runs
     module: Path  # the module that holds the test (== root for single-module builds)
     executable: str
+    # Gradle: the module's project path (":coreLib"), as Gradle reports it; "" = not known, so it is
+    # guessed from the module's folder. See gradle_projects.
+    project: str = ""
 
     @property
     def module_path(self) -> str:
         return self.module.relative_to(self.root).as_posix() if self.module != self.root else ""
+
+    @property
+    def gradle_project(self) -> str:
+        """The module's Gradle project path: ":" for the root project, else e.g. ":services:bank"."""
+        return self.project or (f":{self.module_path.replace('/', ':')}" if self.module_path else ":")
 
     def command(self, test: JavaTest, agent: str, init_script: Path | None = None,
                 task: str | None = None) -> list[str]:
@@ -135,7 +143,7 @@ class Build:
             if self.module_path:
                 cmd += ["-pl", self.module_path, "-am"]
             return cmd
-        path = f":{self.module_path.replace('/', ':')}:{task}" if self.module_path else task
+        path = task if self.gradle_project == ":" else f"{self.gradle_project}:{task}"
         cmd = [self.executable, "--console=plain", "--no-scan"]
         if init_script:
             # The init script reads the agent from this property when the test JVM starts, so the

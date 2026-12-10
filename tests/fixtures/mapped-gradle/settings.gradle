@@ -1,0 +1,5 @@
+// The project's name is not its folder: :coreLib lives in modules/core.
+rootProject.name = 'mapped'
+
+include(':coreLib')
+project(':coreLib').projectDir = file('modules/core')

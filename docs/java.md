@@ -19,7 +19,11 @@ project's Maven or Gradle (wrappers `mvnw`/`gradlew` are preferred).
   with pom-less folders between, like `services/payments`), so `-pl -am`
   builds its sibling modules too.
 - Gradle: the task is the test's source set (`src/test/java` → `test`,
-  `src/integrationTest/java` → `integrationTest`).
+  `src/integrationTest/java` → `integrationTest`), in the Gradle project that
+  owns the test's folder. wiz asks Gradle for it (a quick `help` run with an
+  init script that lists the projects), so a settings script that moves a
+  project (`project(':coreLib').projectDir = file('modules/core')`) runs
+  `:coreLib:test`. If Gradle cannot answer, the path comes from the folder.
 - The first run lets Maven/Gradle download what the project needs, as a normal
   build would.
 
@@ -58,6 +62,7 @@ Settings, as environment variables when you start `wiz`:
 | `WIZ_GRADLE_ARGS` | extra Gradle arguments, e.g. `--no-configuration-cache` or `-Pprofile=local` |
 | `WIZ_MAVEN_ARGS` | extra Maven arguments, e.g. `-Plocal` |
 | `WIZ_GRADLE_TEST_TASK` | the Test task to run, when it is not named after the source set |
+| `WIZ_GRADLE_PROJECT` | the Gradle project that holds the test, e.g. `:coreLib`, when wiz picks the wrong one |
 
 wiz records tests that run inside the JVM: an entry point (a controller or
 handler called directly, MockMvc, WebTestClient bound to the app) down to
