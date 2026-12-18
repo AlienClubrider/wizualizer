@@ -131,7 +131,9 @@ final class JdkCollections {
         ArrayReference table = array(o, "table");
         if (table != null) buckets(table, "key", "val", max, out);
         long size = longField(o, "baseCount");
-        if (array(o, "counterCells") instanceof ArrayReference cells) {
+        // a plain null check: JDK 17's javac refuses a pattern of the expression's own type
+        ArrayReference cells = array(o, "counterCells");
+        if (cells != null) {
           for (Value c : cells.getValues()) if (c instanceof ObjectReference cell) size += longField(cell, "value");
         }
         return (int) Math.min(size, Integer.MAX_VALUE);

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Java 17 projects record again.** The Java helper did not compile on a JDK 17
+  (a pattern `instanceof` JDK 17's javac refuses), nor on any JDK before 18
+  under an ASCII locale (`LANG=C`); it now compiles and runs as UTF-8 on 17
+  and later.
 - **Filter the test list.** The functions page filters runs by recorded or
   not, and by passed or failed (a run not recorded yet has no result, so it
   shows only under All). Recorded runs are listed first, and the test count

@@ -45,7 +45,8 @@ def helper_classpath(jdk: Path) -> Path:
     shutil.rmtree(tmp, ignore_errors=True)
     tmp.mkdir(parents=True)
     proc = subprocess.run(
-        [str(jdk / "bin" / "javac"), "-nowarn", "-d", str(tmp), *map(str, sources)],
+        # UTF-8 spelled out: before JDK 18 javac reads sources in the locale's charset (ASCII under LANG=C)
+        [str(jdk / "bin" / "javac"), "-encoding", "UTF-8", "-nowarn", "-d", str(tmp), *map(str, sources)],
         capture_output=True, text=True,
     )
     if proc.returncode != 0:
@@ -57,7 +58,7 @@ def helper_classpath(jdk: Path) -> Path:
 
 
 def helper_command(jdk: Path, *args: str) -> list[str]:
-    return [str(jdk / "bin" / "java"), "-Xshare:auto", "-XX:TieredStopAtLevel=1",
+    return [str(jdk / "bin" / "java"), "-Xshare:auto", "-XX:TieredStopAtLevel=1", "-Dfile.encoding=UTF-8",
             "-cp", str(helper_classpath(jdk)), "wiz.Main", *args]
 
 
