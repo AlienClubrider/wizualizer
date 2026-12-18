@@ -46,7 +46,7 @@ def helper_classpath(jdk: Path) -> Path:
     tmp.mkdir(parents=True)
     proc = subprocess.run(
         # UTF-8 spelled out: before JDK 18 javac reads sources in the locale's charset (ASCII under LANG=C)
-        [str(jdk / "bin" / "javac"), "-encoding", "UTF-8", "-nowarn", "-d", str(tmp), *map(str, sources)],
+        [str(jdk / "bin" / "javac"), "-encoding", "UTF-8", "-nowarn", "-d", str(tmp), *map(str, sources)],  # nosemgrep -- the JDK the user picked, compiling our own helper; no shell
         capture_output=True, text=True,
     )
     if proc.returncode != 0:

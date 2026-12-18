@@ -231,7 +231,7 @@ def read_report(path: Path, test: JavaTest, not_before: float = 0.0) -> dict | N
     try:
         if path.stat().st_mtime < not_before - 1:
             return None  # stale report from an earlier run
-        root = ET.parse(path).getroot()
+        root = ET.parse(path).getroot()  # nosemgrep -- the local build's own JUnit report; ElementTree resolves no external entities
     except (OSError, ET.ParseError):
         return None
     for case in root.iter("testcase"):

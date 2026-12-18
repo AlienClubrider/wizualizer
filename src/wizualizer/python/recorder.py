@@ -39,7 +39,7 @@ class PythonRecorder:
                 "-q", "--no-header", "-rN",
             ]
             try:
-                proc = subprocess.run(cmd, cwd=request.cwd, env=env, capture_output=True, text=True,
+                proc = subprocess.run(cmd, cwd=request.cwd, env=env, capture_output=True, text=True,  # nosemgrep -- argument list, no shell
                                       timeout=request.timeout_s or None)
             except subprocess.TimeoutExpired as exc:
                 reason = f"{request.test_id} was still running after {request.timeout_s:g} s, so wiz stopped it"

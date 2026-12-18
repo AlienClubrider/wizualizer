@@ -74,7 +74,7 @@
     if (wantOpen) {
       const x = findRun(wantOpen);
       const r = x && x.run;
-      if (r && r.cached) { location.href = runHref(r.id, wantFn || (x.fn.known ? x.fn.key : '')); return; }
+      if (r && r.cached) { location.href = runHref(r.id, wantFn || (x.fn.known ? x.fn.key : '')); return; } // nosemgrep -- a same-origin page of this app
       if (r && !busy(r.job) && !(r.job && r.job.status === 'failed')) { await record(r.id, wantFn); return; }
       if (!r || (r.job && r.job.status === 'failed')) wantOpen = null;
     }
